@@ -121,7 +121,7 @@ async function check(sock, rawMsg, { jid, ownerFlag } = {}) {
         if (!buffer?.length || buffer.length > MAX_BYTES) return false;
         if (!(await isNsfw(buffer))) return false;
 
-        const sender = rawMsg.key.participant || rawMsg.key.participantPn;
+        const sender = rawMsg.key.participant;
         await sock.sendMessage(jid, { delete: rawMsg.key });
         await sock.sendMessage(jid, {
             text:     `🔞 @${String(sender || '').split('@')[0]}, explicit images aren't allowed here.`,
