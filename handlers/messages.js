@@ -1,6 +1,6 @@
 'use strict';
 
-const { smsg }   = require('../helpers');
+const { smsg, keyIds, keyPn } = require('../helpers');
 const { readDb } = require('../lib/db');
 const { isOwner, learnOwnerLid, getMode, modeAllows, run: runCommand } = require('../services/commands');
 const chatbot     = require('../services/chatbot');
@@ -9,25 +9,19 @@ const antinsfw    = require('../services/antinsfw');
 const auto        = require('./auto');
 const { handleOwnerMentions } = require('./ownerMentions');
 const VantageMenu = require('../menu');
-const lidToPn = new Map();
-
 // Work out who really sent the message. WhatsApp may identify people by LID
-function resolveSender(sock, key, chatJid, fromMe) {
+async function resolveSender(sock, key, fromMe) {
     if (fromMe) return sock.decodeJid(sock.user.id);
 
-    let raw = key.participant
-        ? (key.participantPn || key.participant)
-        : (key.senderPn      || chatJid);
-
-    if (typeof raw === 'string' && raw.endsWith('@lid') && lidToPn.has(raw)) raw = lidToPn.get(raw);
+    let raw = keyPn(key);
+    if (raw?.endsWith('@lid')) {
+        // No phone number on the key: ask Baileys' own LID → PN store
+        raw = await sock.signalRepository?.lidMapping?.getPNForLID(raw).catch(() => null) || raw;
+    }
     return sock.decodeJid(raw);
 }
 
 function attach(sock, cmdRef) {
-    sock.ev.on('chats.phoneNumberShare', ({ lid, jid }) => {
-        if (lid && jid) lidToPn.set(lid, jid);
-    });
-
     const processMessage = async (rawMsg) => {
         if (!rawMsg?.message) return;
         // Statuses have their own listeners (auto.js)
@@ -46,15 +40,11 @@ function attach(sock, cmdRef) {
         if (!jid) return;
 
         const fromMe    = m.key.fromMe;
-        const sender    = resolveSender(sock, m.key, jid, fromMe);
+        const sender    = await resolveSender(sock, m.key, fromMe);
         const isGroup   = jid.endsWith('@g.us');
 
         // Every identity we have for this sender: phone JIDs first, LIDs as fallback.
-        const senderIds = [
-            sender, m.key.participantPn, m.key.senderPn,
-            m.key.participant, m.key.participantLid, m.key.senderLid,
-            fromMe ? sock.user?.lid : (!isGroup && jid),
-        ].filter(Boolean);
+        const senderIds = [sender, ...(fromMe ? [sock.user?.lid] : keyIds(m.key))].filter(Boolean);
 
         learnOwnerLid(senderIds);
         const ownerFlag = isOwner(...senderIds);
