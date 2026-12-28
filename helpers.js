@@ -32,21 +32,6 @@ const _idSet  = (...ids) => new Set(ids.flat().map(_bare).filter(Boolean));
 const _shares = (a, b) => { for (const x of a) if (b.has(x)) return true; return false; };
 
 // Build the authorisation context for a message sent in a group.
-// Baileys 7: a key carries the sender's id plus an "Alt" form.
-// Either one can be the phone number and the other the LID, depending on how the chat is addressed.
-function keyIds(key) {
-    const pair = key?.participant
-        ? [key.participant, key.participantAlt]
-        : [key?.remoteJid, key?.remoteJidAlt];
-    return pair.filter(Boolean);
-}
-
-// The phone-number id if the key has one, otherwise whatever it does have.
-function keyPn(key) {
-    const ids = keyIds(key);
-    return ids.find(id => id.endsWith('@s.whatsapp.net')) || ids[0];
-}
-
 async function getGroupContext(sock, msg) {
     const key = msg.key;
     const jid = key.remoteJid;
@@ -58,7 +43,7 @@ async function getGroupContext(sock, msg) {
     const botIds    = _idSet(sock.user?.id, sock.user?.lid);
     const senderIds = fromMe
         ? botIds
-        : _idSet(...keyIds(key));
+        : _idSet(key.participant, key.participantPn, key.participantLid, key.senderPn, key.senderLid);
 
     const entryIds = (p) => _idSet(p?.id, p?.jid, p?.lid, p?.phoneNumber);
     const findBy   = (ids) => meta.participants.find(p => _shares(entryIds(p), ids)) || null;
@@ -78,7 +63,7 @@ async function getGroupContext(sock, msg) {
     return {
         jid,
         meta,
-        sender: key.participant || (fromMe ? _bare(sock.user?.id) : jid),
+        sender: key.participant || key.participantPn || (fromMe ? _bare(sock.user?.id) : jid),
         botId:  _bare(sock.user?.id),
         participants: meta.participants.map(p => p.id),
 
@@ -90,6 +75,8 @@ async function getGroupContext(sock, msg) {
         isBot,
         isOwnerJid,
 
+        // { ok:true } or { ok:false, reason:'bot'|'owner' } — the owner may do anything to anyone
+        // except the bot itself; everybody else may not act against the bot or the owner.
         canTarget(id) {
             if (isBot(id)) return { ok: false, reason: 'bot' };
             if (!senderIsOwner && isOwnerJid(id)) return { ok: false, reason: 'owner' };
@@ -111,7 +98,7 @@ async function requireGroup(sock, msg, { admin = false, botAdmin = false } = {})
     return ctx;
 }
 
-// Raw text exactly as typed. This keeps newlines and repeated spaces
+// Raw text exactly as typed. This keeps newlines and repeated spaces, which matters for multi-line messages.
 function rawArgs(msg) {
     const c    = normalizeMessageContent(msg.message) || {};
     const text = c.conversation || c.extendedTextMessage?.text || c.imageMessage?.caption || c.videoMessage?.caption || '';
@@ -203,11 +190,13 @@ function tooLarge(buffer, maxMB = 50) {
     return buffer.length > maxMB * 1024 * 1024;
 }
 
-// ─── Message serialiser ────────────────────────
+// ─── Message serialiser (migrated from lib/myfunc.js) ────────────────────────
 
 function getCleanParticipantId(conn, m) {
-    let jid = keyPn(m?.key);
-    if (jid?.includes(':')) jid = jid.split(':')[0] + '@' + jid.split('@')[1];
+    const isGroup = m?.chat?.endsWith('@g.us');
+    let jid = m?.key?.participantPn;
+    if (!jid && isGroup) jid = conn.user?.id;
+    if (jid?.includes(':')) jid = jid.split(':')[0] + '@s.whatsapp.net';
     return jid;
 }
 
@@ -225,6 +214,7 @@ function smsg(conn, m) {
         m.sender   = conn.decodeJid(
             (m.fromMe && conn.user.id) ||
             m.cleanParticipantId       ||
+            m.key.senderPn             ||
             m.key.participant          ||
             m.participant              ||
             m.chat                     ||
@@ -289,5 +279,5 @@ function smsg(conn, m) {
 
 module.exports = {
     getGroupContext, requireGroup, pickTarget, rawArgs, DENY_TARGET, getTarget, send, makeDB,
-    getQuotedImage, getQuotedMedia, tooLarge, smsg, keyIds, keyPn,
+    getQuotedImage, getQuotedMedia, tooLarge, smsg,
 };
