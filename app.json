@@ -1,14 +1,8 @@
 {
   "name": "VANTAGE-X MD",
-  "description": "VANTAGE-X MD \u2014 Advanced WhatsApp bot made for speed and useability. Maintained by Nord-X.",
-  "logo": "https://i.imgur.com/PLACEHOLDER.jpg",
-  "keywords": [
-    "bot",
-    "whatsapp",
-    "baileys",
-    "javascript",
-    "N0rd-x"
-  ],
+  "description": "VANTAGE-X MD — Advanced WhatsApp bot made for speed and useability. Maintained by Nord-X.",
+  "logo": "https://res.cloudinary.com/fgeb24n7/image/upload/v1783969654/status_zuf9mc.png",
+  "keywords": ["baileys", "baileys-bot", "bot", "md-bot", "vantagex-md", "whatsapp-automation", "whatsapp-bot", "whatsapp-md"],
   "success_url": "/",
   "stack": "heroku-24",
   "env": {
@@ -70,7 +64,7 @@
     },
     "VANTAGEX_PP": {
       "description": "Bot profile picture URL.",
-      "value": "https://i.imgur.com/PLACEHOLDER.jpg"
+      "value": "https://res.cloudinary.com/fgeb24n7/image/upload/v1783969654/status_zuf9mc.png"
     },
     "LOW_POWER_MODE": {
       "description": "Enable low-power/Android mode (true disables heavy features).",
@@ -87,7 +81,8 @@
     "TELEGRAM": {
       "description": "Telegram support link.",
       "value": "https://t.me/N0rd_X"
-    },
+    }
+  },
   "buildpacks": [
     {
       "url": "https://github.com/heroku/heroku-buildpack-nodejs.git"
